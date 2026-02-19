@@ -10,6 +10,11 @@ from pypfopt import expected_returns, risk_models, EfficientFrontier, objective_
 
 app = FastAPI()
 
+# Simple root endpoint so frontend can test the backend
+@app.get("/")
+def read_root():
+    return {"message": "Backend is up"}
+
 class OptimizeRequest(BaseModel):
     tickers: List[str]
     start_year: int
@@ -21,10 +26,12 @@ class OptimizeResponse(BaseModel):
 
 @app.post("/optimize", response_model=OptimizeResponse)
 def optimize_portfolio(req: OptimizeRequest):
+    # Clean tickers
     tickers = [t.upper() for t in req.tickers if t.strip()]
     if not tickers:
         raise ValueError("Tickers list is empty")
 
+    # Date range
     start_date = f"{req.start_year}-01-01"
 
     today = date.today()
@@ -33,9 +40,11 @@ def optimize_portfolio(req: OptimizeRequest):
     else:
         end_date = f"{req.end_year}-12-31"
 
+    # Parameters
     risk_free = 0.02
     max_weight = 0.35
 
+    # Download price data
     prices = yf.download(
         tickers,
         start=start_date,
@@ -46,7 +55,7 @@ def optimize_portfolio(req: OptimizeRequest):
     if prices.empty:
         raise ValueError("No data downloaded. Check tickers and date range.")
 
-    # Returns for risk stats (historical)
+    # Historical returns for risk stats
     returns = prices.pct_change().dropna()
     mean_ret_hist = returns.mean() * 252
     cov_hist = returns.cov() * 252
@@ -55,6 +64,7 @@ def optimize_portfolio(req: OptimizeRequest):
     mu = expected_returns.ema_historical_return(prices, span=252)
     S = risk_models.CovarianceShrinkage(prices).ledoit_wolf()
 
+    # Max‑Sharpe with weight cap and small L2 regularization
     ef = EfficientFrontier(mu, S, weight_bounds=(0.0, max_weight))
     ef.add_objective(objective_functions.L2_reg, gamma=0.001)
     ef.max_sharpe(risk_free_rate=risk_free)
