@@ -1,0 +1,7 @@
+fastapi
+uvicorn
+yfinance
+PyPortfolioOpt
+pandas
+numpy
+scikit-learn
